@@ -578,7 +578,8 @@ class Knowbot {
       btn.id = this.id.button;
       btn.setAttribute("role", "button");
       btn.setAttribute("tabindex", "0");
-      btn.setAttribute("aria-label", this.options.buttonAriaLabel);
+      const ariaLabel = this._buttonAriaLabel();
+      if (ariaLabel) btn.setAttribute("aria-label", ariaLabel);
       btn.setAttribute("aria-expanded", "false");
       btn.setAttribute("aria-controls", this.id.iframeWrapper);
       // No shadow, see README.
@@ -641,6 +642,33 @@ class Knowbot {
     fragment.appendChild(style);
 
     document.body.appendChild(fragment);
+  }
+
+  _buttonAriaLabel() {
+    // The button's accessible name must include its visible text, so voice
+    // control users can say the words they see (WCAG 2.2 SC 2.5.3 Label in
+    // Name). By default no aria-label is set and the visible text is used.
+    const custom = (this.options.buttonAriaLabel || "").trim();
+    if (!custom) return "";
+
+    // Compare whole words, ignoring case, spacing and punctuation, so "Ask Me !"
+    // matches "Ask me - chat with us" but "Ask" doesn't match "task".
+    const normalise = (text) =>
+      text
+        .toLowerCase()
+        .replace(/[^\p{L}\p{N}]+/gu, " ")
+        .trim();
+    const visible = normalise(this.options.button);
+
+    // No visible words (e.g. emoji only): the custom label is the only name.
+    if (!visible) return custom;
+
+    if (` ${normalise(custom)} `.includes(` ${visible} `)) return custom;
+
+    console.warn(
+      `Knowbot: Option "buttonAriaLabel" must include the button's visible text ("${this.options.button}"), ideally at the start, so voice control users can say the words they see (WCAG 2.2 Success Criterion 2.5.3 Label in Name). It will be ignored and the visible text used instead.`,
+    );
+    return "";
   }
 
   _updateActiveClass() {
@@ -769,7 +797,7 @@ class Knowbot {
 Knowbot.defaults = {
   url: "", // Required server URL.
   button: "Ask Me !", // text or false to disable.
-  buttonAriaLabel: "Ask Knowbot a question", // accessible text for screen readers.
+  buttonAriaLabel: "", // Optional accessible name. Must include the visible button text.
   buttonTextColor: "#FFFFFF",
   buttonTextColorHover: "#2F2B36",
   buttonBgColor: "#7B62DF",

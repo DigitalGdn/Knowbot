@@ -83,7 +83,7 @@ Please note that only `url` is required. The script will 'just work', only add o
 | --- | --- | --- | --- |
 | `url` | `url` | `''` | Server URL (provided by MHF) - **Required** |
 | `button` | `string` \| `boolean` | `'Ask Me !'` | Text to show in the floating button or false to disable |
-| `buttonAriaLabel` | `string` | `'Ask Knowbot a question'` | Screen reader accessibility text (hidden) |
+| `buttonAriaLabel` | `string` | `''` | Optional accessible name for the button, read by screen readers instead of its visible text. It must include the visible button text, ideally at the start, otherwise it is ignored. See [Why must the button's accessible name include its visible text?](#why-must-the-buttons-accessible-name-include-its-visible-text) |
 | `buttonTextColor` | `string` | `'#ffffff'` | Button text colour |
 | `buttonTextColorHover` | `string` | `'#2f2b36'` | Button text colour on hover |
 | `buttonBgColor` | `string` | `'#2f2b36'` | Button background colour |
@@ -129,6 +129,10 @@ Yes, pass an array of paths to `excludePaths` to disable Knowbot on certain page
 ### Why doesn't the floating button have a shadow?
 
 A shadow on the floating 'Ask Me' button triggers a display issue in iPhone Safari (iOS 26). When scrolling, a solid strip appears above and below Safari's bottom address bar instead of the page showing blurred behind it. Knowbot no longer supports adding a shadow and sets it to none.
+
+### Why must the button's accessible name include its visible text?
+
+People who use voice control activate buttons by saying the words they see, for example "click Ask Me". That only works if the button's accessible name includes its visible text (WCAG 2.2 Success Criterion 2.5.3, Label in Name). By default the button's accessible name is its visible text. If you set `buttonAriaLabel`, include the visible text, ideally at the start, for example `button: "Ask Me !"` with `buttonAriaLabel: "Ask me a question about our services"`. If it doesn't include the visible text, it's ignored, the visible text is used instead, and a warning appears in the browser console.
 
 ### Why should I use the CDN URL to host the CSS and javascript?
 
