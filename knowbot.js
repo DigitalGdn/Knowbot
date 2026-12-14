@@ -23,6 +23,7 @@ class Knowbot {
     this.id = {
       button: "knowbot-button",
       closeButton: "knowbot-close",
+      focusGuard: "knowbot-focus-guard",
       iframeWrapper: "knowbot-iframe-wrapper",
       iframe: "knowbot-iframe",
       container: "knowbot-container",
@@ -45,6 +46,12 @@ class Knowbot {
 
     // Track open state.
     this.isOpen = false;
+
+    // The element that opened Knowbot, to return focus to on close.
+    this._opener = null;
+
+    // Set while Shift+Tab is wrapping focus from Close to the end of the chat.
+    this._wrappingBackwards = false;
 
     // Track whether we've already preconnected to the iframe origin.
     this._preconnected = false;
@@ -300,6 +307,7 @@ class Knowbot {
     // Cache element references after rendering.
     this.el.button = document.getElementById(this.id.button);
     this.el.closeButton = document.getElementById(this.id.closeButton);
+    this.el.focusGuard = document.getElementById(this.id.focusGuard);
     this.el.iframe = undefined; // Dynamically set later.
     this.el.iframeWrapper = document.getElementById(this.id.iframeWrapper);
     this.el.container = document.getElementById(this.id.container);
@@ -328,16 +336,16 @@ class Knowbot {
     // Open Knowbot when the floating button is clicked or activated by keyboard.
     if (this.options.button) {
       this.el.button.addEventListener("click", () => {
-        this._openKnowbot();
+        this._openKnowbot(this.el.button);
       });
-      activateOnKey(this.el.button, () => this._openKnowbot());
+      activateOnKey(this.el.button, () => this._openKnowbot(this.el.button));
     }
 
     // Open Knowbot when a launcher button or link is clicked.
     if (this.el.launchers) {
       this.el.launchers.forEach((launcher) => {
         launcher.addEventListener("click", (e) => {
-          this._openKnowbot();
+          this._openKnowbot(launcher);
           e.preventDefault();
         });
       });
@@ -382,7 +390,42 @@ class Knowbot {
         this._closeKnowbot();
       });
       activateOnKey(this.el.closeButton, () => this._closeKnowbot());
+
+      // Shift+Tab from Close wraps round to the end of the chat, rather than
+      // leaving the dialog for the page behind it. The chat is a cross-origin
+      // iframe, so its last control can't be focused directly. Instead focus
+      // moves to the guard after the iframe and the browser's own Shift+Tab
+      // then continues backwards from there, into the chat.
+      this.el.closeButton.addEventListener("keydown", (e) => {
+        if (e.key === "Tab" && e.shiftKey && this.isOpen) {
+          this._wrappingBackwards = true;
+          this.el.focusGuard.focus();
+          this._wrappingBackwards = false;
+        }
+      });
     }
+
+    // Tabbing forwards out of the chat lands on the focus guard after the
+    // iframe, which wraps round to Close.
+    this.el.focusGuard.addEventListener("focus", () => {
+      if (this.isOpen && !this._wrappingBackwards) {
+        this.el.closeButton.focus();
+      }
+    });
+
+    // If focus is somewhere outside the open chat (for example after a mouse
+    // click on the page), Tab and Shift+Tab bring it back to Close rather
+    // than moving through the page behind the dialog.
+    document.addEventListener("keydown", (e) => {
+      if (
+        e.key === "Tab" &&
+        this.isOpen &&
+        !this.el.container.contains(document.activeElement)
+      ) {
+        e.preventDefault();
+        this.el.closeButton.focus();
+      }
+    });
 
     // Close on Escape key.
     document.addEventListener("keydown", (e) => {
@@ -449,9 +492,16 @@ class Knowbot {
     });
   }
 
-  _openKnowbot() {
+  _openKnowbot(opener) {
     // Guard.
     if (this.isOpen) return;
+
+    // Remember what opened Knowbot, so focus can return to it on close.
+    // Prefer the element that was clicked or activated, then whatever had
+    // focus, e.g. when opened from the API.
+    this._opener =
+      opener ||
+      (document.activeElement !== document.body ? document.activeElement : null);
 
     // Set open state.
     this.isOpen = true;
@@ -466,7 +516,8 @@ class Knowbot {
       iframe.src = this.options.url;
       iframe.title = this.options.iframeTitle;
       iframe.setAttribute("aria-hidden", "true");
-      this.el.iframeWrapper.appendChild(iframe);
+      // Insert before the focus guard, which must stay last in the dialog.
+      this.el.iframeWrapper.insertBefore(iframe, this.el.focusGuard);
       this.el.iframe = iframe;
     } else if (this.el.iframe.src !== this.options.url) {
       // Restore iframe src if it was reset by timer.
@@ -552,20 +603,46 @@ class Knowbot {
     // Restore background content for screen readers.
     this._restoreBackgroundToScreenReaders();
 
-    // Return focus to the trigger button.
-    if (this.options.button && this.el.button) {
-      this.el.button.focus();
-    }
-
     // Enable background scrolling if it was disabled.
     this._enableBackgroundScroll();
 
     // Update active class.
     this._updateActiveClass();
 
+    // Return focus to the exact button or link that opened Knowbot. Done
+    // after the scroll position and floating button are restored, so the
+    // opener is focusable and focusing it doesn't jump the page.
+    this._restoreFocus();
+
     // Reset iframe.
     if (this.options.iframeResetOnClose) {
       this._resetIframe();
+    }
+  }
+
+  _restoreFocus() {
+    const opener = this._opener;
+    this._opener = null;
+
+    // Only move focus if it was in the chat (or has been lost to the page
+    // body), so a timeout close doesn't pull focus from elsewhere.
+    const active = document.activeElement;
+    if (
+      active &&
+      active !== document.body &&
+      !this.el.container.contains(active)
+    ) {
+      return;
+    }
+
+    if (opener && opener.isConnected) {
+      opener.focus();
+      if (document.activeElement === opener) return;
+    }
+
+    // Fallback: the opener has gone or can't take focus.
+    if (this.options.button && this.el.button) {
+      this.el.button.focus();
     }
   }
 
@@ -604,6 +681,12 @@ class Knowbot {
     closeBtn.setAttribute("aria-label", this.options.iframeCloseAriaLabel);
     closeBtn.innerHTML = `<svg aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M10.5859 12L2.79297 4.20706L4.20718 2.79285L12.0001 10.5857L19.793 2.79285L21.2072 4.20706L13.4143 12L21.2072 19.7928L19.793 21.2071L12.0001 13.4142L4.20718 21.2071L2.79297 19.7928L10.5859 12Z"></path></svg>`;
     iframeWrapper.appendChild(closeBtn);
+    // Invisible focus guard after the iframe: catches Tab out of the chat
+    // and wraps focus back to Close. The iframe is inserted before it.
+    const focusGuard = document.createElement("span");
+    focusGuard.id = this.id.focusGuard;
+    focusGuard.setAttribute("tabindex", "0");
+    iframeWrapper.appendChild(focusGuard);
     container.appendChild(iframeWrapper);
     fragment.appendChild(container);
 

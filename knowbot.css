@@ -71,11 +71,15 @@
     right: var(--knowbot-button-distance-right);
     z-index: 100001;
     opacity: 0;
+    /* Hidden also removes it from the tab order and screen readers. The
+       transition keeps it visible until the fade out finishes. */
+    visibility: hidden;
     pointer-events: none;
 }
 
 body.knowbot-active #knowbot-button {
     opacity: var(--knowbot-button-opacity);
+    visibility: visible;
     pointer-events: auto;
 }
 
@@ -100,6 +104,15 @@ body.knowbot-active #knowbot-button:focus-visible {
     background-color: white;
     text-align: right;
     pointer-events: auto;
+}
+
+#knowbot-focus-guard {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
 }
 
 #knowbot-close svg {
