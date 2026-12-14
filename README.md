@@ -114,6 +114,8 @@ Please note that only `url` is required. The script will 'just work', only add o
 | `iframeOpacity` | `number` | `1` | iframe opacity between 0.95 and 1 |
 | `iframeResetOnClose` | `boolean` | `false` | Whether to reset the iframe on close |
 | `iframePreconnect` | `boolean` | `true` | Preconnect to the iframe's server on hover/focus/touch of the launch button, or on the page's first scroll/touch, to warm the connection ahead of time. |
+| `timeoutWarningText` | `string` | `'This chat will close in 2 minutes because it hasn't been used for a while. Your conversation, including anything you haven't sent, will be cleared.'` | Timeout warning shown in the chat, e.g. for translation. See [Why does the chat close after an hour?](#why-does-the-chat-close-after-an-hour) |
+| `timeoutButtonText` | `string` | `'Keep chat open'` | Text of the button in the timeout warning that keeps the chat open |
 | `excludePaths` | `string[]` | `[]` | Disable Knowbot on certain pages |
 
 ## FAQs
@@ -133,6 +135,10 @@ A shadow on the floating 'Ask Me' button triggers a display issue in iPhone Safa
 ### Why must the button's accessible name include its visible text?
 
 People who use voice control activate buttons by saying the words they see, for example "click Ask Me". That only works if the button's accessible name includes its visible text (WCAG 2.2 Success Criterion 2.5.3, Label in Name). By default the button's accessible name is its visible text. If you set `buttonAriaLabel`, include the visible text, ideally at the start, for example `button: "Ask Me !"` with `buttonAriaLabel: "Ask me a question about our services"`. If it doesn't include the visible text, it's ignored, the visible text is used instead, and a warning appears in the browser console.
+
+### Why does the chat close after an hour?
+
+To reduce load on the Knowbot server, a chat that hasn't been used for an hour is closed and its conversation cleared. If the chat is open, a warning appears two minutes before, with a button to keep the chat open for another hour. This meets WCAG 2.2 Success Criterion 2.2.1, Timing Adjustable. If the chat is closed, the conversation is cleared without a warning.
 
 ### Why should I use the CDN URL to host the CSS and javascript?
 

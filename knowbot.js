@@ -24,6 +24,9 @@ class Knowbot {
       button: "knowbot-button",
       closeButton: "knowbot-close",
       focusGuard: "knowbot-focus-guard",
+      timeoutWarning: "knowbot-timeout",
+      timeoutText: "knowbot-timeout-text",
+      timeoutButton: "knowbot-timeout-button",
       iframeWrapper: "knowbot-iframe-wrapper",
       iframe: "knowbot-iframe",
       container: "knowbot-container",
@@ -41,8 +44,17 @@ class Knowbot {
     // Timeout duration.
     this.timeoutDuration = 3600000; // 60 minutes.
 
-    // Timer reference.
+    // How long before the timeout to warn, giving time to keep the chat open
+    // (WCAG 2.2 Success Criterion 2.2.1, Timing Adjustable).
+    this.timeoutWarningDuration = 120000; // 2 minutes.
+
+    // Timer references: the warning, then the final timeout.
     this.timer = undefined;
+    this._expiryTimer = undefined;
+
+    // Whether the timeout warning is showing, and where focus was before it.
+    this._warningShown = false;
+    this._focusBeforeWarning = null;
 
     // Track open state.
     this.isOpen = false;
@@ -166,6 +178,8 @@ class Knowbot {
       "iframeWidth",
       "iframeTitle",
       "iframeAriaLabel",
+      "timeoutWarningText",
+      "timeoutButtonText",
     ];
 
     stringOptions.forEach((option) => {
@@ -308,6 +322,8 @@ class Knowbot {
     this.el.button = document.getElementById(this.id.button);
     this.el.closeButton = document.getElementById(this.id.closeButton);
     this.el.focusGuard = document.getElementById(this.id.focusGuard);
+    this.el.timeoutWarning = document.getElementById(this.id.timeoutWarning);
+    this.el.timeoutButton = document.getElementById(this.id.timeoutButton);
     this.el.iframe = undefined; // Dynamically set later.
     this.el.iframeWrapper = document.getElementById(this.id.iframeWrapper);
     this.el.container = document.getElementById(this.id.container);
@@ -432,20 +448,32 @@ class Knowbot {
       if (e.key === "Escape" && this.isOpen) this._closeKnowbot();
     });
 
-    // Close when the chat asks to, e.g. when Escape is pressed inside it.
-    // Key presses inside the iframe don't reach this page, so the chat
-    // sends a message instead. Only messages from our own iframe are
-    // accepted. The iframe's origin isn't checked, because the chat URL
-    // redirects to a different host.
+    // Keep the chat open from the timeout warning.
+    this.el.timeoutButton.addEventListener("click", () => {
+      this._startOrResetTimer();
+    });
+    activateOnKey(this.el.timeoutButton, () => this._startOrResetTimer());
+
+    // Messages from the chat. Key presses and other activity inside the
+    // iframe don't reach this page, so the chat sends messages instead:
+    // - knowbot:close, e.g. when Escape is pressed inside the chat.
+    // - knowbot:activity, while someone is using the chat, to restart the
+    //   timeout. This also dismisses the timeout warning.
+    // Only messages from our own iframe are accepted. The iframe's origin
+    // isn't checked, because the chat URL redirects to a different host.
     window.addEventListener("message", (e) => {
       if (
-        this.isOpen &&
-        this.el.iframe &&
-        e.source === this.el.iframe.contentWindow &&
-        e.data &&
-        e.data.type === "knowbot:close"
+        !this.isOpen ||
+        !this.el.iframe ||
+        e.source !== this.el.iframe.contentWindow ||
+        !e.data
       ) {
+        return;
+      }
+      if (e.data.type === "knowbot:close") {
         this._closeKnowbot();
+      } else if (e.data.type === "knowbot:activity") {
+        this._startOrResetTimer();
       }
     });
 
@@ -485,8 +513,11 @@ class Knowbot {
   }
 
   _interactionEvent() {
-    // Reset timer if Knowbot is open.
-    if (this.isOpen) {
+    // Reset timer if Knowbot is open. Passive activity on the page, such as
+    // moving the mouse, doesn't dismiss the timeout warning, so it can't
+    // disappear before it has been read. Only Keep chat open or activity in
+    // the chat does that.
+    if (this.isOpen && !this._warningShown) {
       this._startOrResetTimer();
     }
   }
@@ -591,6 +622,10 @@ class Knowbot {
 
     // Set closed state.
     this.isOpen = false;
+
+    // Hide the timeout warning without keeping the chat open. The timeout
+    // carries on, so a closed conversation is still cleared.
+    this._hideTimeoutWarning(false);
 
     // Remove knowbot-open class from body.
     this._bodyClassList.remove("knowbot-open");
@@ -698,6 +733,22 @@ class Knowbot {
     closeBtn.setAttribute("aria-label", this.options.iframeCloseAriaLabel);
     closeBtn.innerHTML = `<svg aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M10.5859 12L2.79297 4.20706L4.20718 2.79285L12.0001 10.5857L19.793 2.79285L21.2072 4.20706L13.4143 12L21.2072 19.7928L19.793 21.2071L12.0001 13.4142L4.20718 21.2071L2.79297 19.7928L10.5859 12Z"></path></svg>`;
     iframeWrapper.appendChild(closeBtn);
+    // Timeout warning, shown inside the chat panel before it closes.
+    const warning = document.createElement("div");
+    warning.id = this.id.timeoutWarning;
+    warning.setAttribute("role", "alertdialog");
+    warning.setAttribute("aria-labelledby", this.id.timeoutText);
+    warning.hidden = true;
+    const warningText = document.createElement("div");
+    warningText.id = this.id.timeoutText;
+    warningText.textContent = this.options.timeoutWarningText;
+    const warningBtn = document.createElement("knowbot-button");
+    warningBtn.id = this.id.timeoutButton;
+    warningBtn.setAttribute("role", "button");
+    warningBtn.setAttribute("tabindex", "0");
+    warningBtn.textContent = this.options.timeoutButtonText;
+    warning.append(warningText, warningBtn);
+    iframeWrapper.appendChild(warning);
     // Invisible focus guard after the iframe: catches Tab out of the chat
     // and wraps focus back to Close. The iframe is inserted before it.
     const focusGuard = document.createElement("span");
@@ -710,7 +761,8 @@ class Knowbot {
     // CSS custom properties.
     const style = document.createElement("style");
     style.textContent = `
-      #knowbot-button {
+      #knowbot-button,
+      #knowbot-timeout-button {
         --knowbot-button-bg-color: ${this.options.buttonBgColor};
         --knowbot-button-bg-color-hover: ${this.options.buttonBgColorHover};
         --knowbot-button-text-color: ${this.options.buttonTextColor};
@@ -819,11 +871,63 @@ class Knowbot {
 
   _startOrResetTimer() {
     clearTimeout(this.timer);
-    this.timer = setTimeout(() => {
+    clearTimeout(this._expiryTimer);
+    this._hideTimeoutWarning();
+    this.timer = setTimeout(
+      () => this._timeoutWarning(),
+      this.timeoutDuration - this.timeoutWarningDuration,
+    );
+  }
+
+  _timeoutWarning() {
+    // Warn if the chat is open. A closed chat is cleared without a warning.
+    if (this.isOpen) this._showTimeoutWarning();
+
+    // The final timeout is counted from when the warning appears, so the
+    // full warning time is given even if the device was asleep.
+    this._expiryTimer = setTimeout(() => {
       // On timeout clear iframe connection and close Knowbot.
       this._resetIframe();
       this._closeKnowbot();
-    }, this.timeoutDuration);
+    }, this.timeoutWarningDuration);
+  }
+
+  _showTimeoutWarning() {
+    this._warningShown = true;
+    this._focusBeforeWarning = document.activeElement;
+    this.el.timeoutWarning.hidden = false;
+
+    // Move focus to Keep chat open, so keyboard and screen reader users are
+    // told about the warning and can act on it straight away.
+    this.el.timeoutButton.focus();
+  }
+
+  _hideTimeoutWarning(restoreFocus = true) {
+    if (!this._warningShown) return;
+    this._warningShown = false;
+
+    // Return focus to where it was before the warning, e.g. the chat, or
+    // Close if that isn't possible. Browsers can't return focus to the
+    // exact control inside the chat, as it's on another domain, and some
+    // (e.g. Firefox) won't focus the chat at all, so Close is used instead.
+    // Anything typed in the chat is kept either way. Focus moves before the
+    // warning is hidden, so it isn't lost to the page.
+    const previous = this._focusBeforeWarning;
+    this._focusBeforeWarning = null;
+    const warning = this.el.timeoutWarning;
+    if (restoreFocus && warning.contains(document.activeElement)) {
+      if (previous && previous.isConnected && previous !== document.body) {
+        previous.focus();
+      }
+      if (
+        warning.contains(document.activeElement) ||
+        !this.el.container.contains(document.activeElement)
+      ) {
+        this.el.closeButton.focus();
+      }
+    }
+
+    warning.hidden = true;
   }
 
   _resetIframe() {
@@ -925,6 +1029,9 @@ Knowbot.defaults = {
   iframeCloseAriaLabel: "Close Knowbot",
   iframeTitle: "Knowbot chat assistant",
   iframeAriaLabel: "Knowbot chat assistant",
+  timeoutWarningText:
+    "This chat will close in 2 minutes because it hasn't been used for a while. Your conversation, including anything you haven't sent, will be cleared.",
+  timeoutButtonText: "Keep chat open",
   iframeOpacity: 1,
   iframeResetOnClose: false,
   iframePreconnect: true,
