@@ -432,6 +432,23 @@ class Knowbot {
       if (e.key === "Escape" && this.isOpen) this._closeKnowbot();
     });
 
+    // Close when the chat asks to, e.g. when Escape is pressed inside it.
+    // Key presses inside the iframe don't reach this page, so the chat
+    // sends a message instead. Only messages from our own iframe are
+    // accepted. The iframe's origin isn't checked, because the chat URL
+    // redirects to a different host.
+    window.addEventListener("message", (e) => {
+      if (
+        this.isOpen &&
+        this.el.iframe &&
+        e.source === this.el.iframe.contentWindow &&
+        e.data &&
+        e.data.type === "knowbot:close"
+      ) {
+        this._closeKnowbot();
+      }
+    });
+
     // Set up scroll position based display with throttling.
     window.addEventListener("scroll", () => {
       this._throttledScrollHandler();
