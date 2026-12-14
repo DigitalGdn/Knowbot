@@ -1,6 +1,6 @@
 /*!
  * Knowbot JavaScript Library
- * Version: 1.4.0
+ * Version: 1.4.1
  * https://www.knowbot.uk
  * Copyright Mike Hudson Foundation
  *
@@ -459,15 +459,11 @@ class Knowbot {
     // - knowbot:close, e.g. when Escape is pressed inside the chat.
     // - knowbot:activity, while someone is using the chat, to restart the
     //   timeout. This also dismisses the timeout warning.
-    // Only messages from our own iframe are accepted. The iframe's origin
-    // isn't checked, because the chat URL redirects to a different host.
+    // Only messages from our own iframe, or a frame nested inside it, are
+    // accepted. The iframe's origin isn't checked, because the chat URL
+    // redirects to a different host.
     window.addEventListener("message", (e) => {
-      if (
-        !this.isOpen ||
-        !this.el.iframe ||
-        e.source !== this.el.iframe.contentWindow ||
-        !e.data
-      ) {
+      if (!this.isOpen || !e.data || !this._isFromChat(e.source)) {
         return;
       }
       if (e.data.type === "knowbot:close") {
@@ -492,6 +488,25 @@ class Knowbot {
     window.addEventListener("keydown", () => {
       this._debouncedInteractionEvent();
     });
+  }
+
+  _isFromChat(source) {
+    // True if the message came from the chat iframe or a frame nested inside
+    // it, e.g. a component or widget the chat runs in its own iframe. Walks up
+    // the sender's parents, which is allowed across origins.
+    const chat = this.el.iframe && this.el.iframe.contentWindow;
+    if (!chat) return false;
+    let win = source;
+    try {
+      while (win) {
+        if (win === chat) return true;
+        if (win === win.parent) return false; // Reached the top window.
+        win = win.parent;
+      }
+    } catch (error) {
+      // Not a window, e.g. a MessagePort.
+    }
+    return false;
   }
 
   _throttledScrollHandler() {
