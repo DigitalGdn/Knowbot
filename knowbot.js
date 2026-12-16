@@ -59,6 +59,12 @@ class Knowbot {
     // Track open state.
     this.isOpen = false;
 
+    // Whether the open chat is currently modal. On wider screens the chat is
+    // a non-modal dialog beside the page, which stays usable. When it fills
+    // the screen (small screens, or high zoom), it's modal: the page behind
+    // it is hidden from screen readers, made inert, and focus is kept inside.
+    this._modal = false;
+
     // The element that opened Knowbot, to return focus to on close.
     this._opener = null;
 
@@ -331,6 +337,11 @@ class Knowbot {
       '[href="#knowbot"], .knowbot',
     );
 
+    // Matches when the chat fills the screen, and so is modal.
+    this._fullScreenQuery = window.matchMedia(
+      `(max-width: ${this._mobileBreakpoint}px)`,
+    );
+
     // Initial scroll check. Deferred to avoid forced reflow.
     requestAnimationFrame(() => this._updateActiveClass());
 
@@ -407,13 +418,13 @@ class Knowbot {
       });
       activateOnKey(this.el.closeButton, () => this._closeKnowbot());
 
-      // Shift+Tab from Close wraps round to the end of the chat, rather than
-      // leaving the dialog for the page behind it. The chat is a cross-origin
-      // iframe, so its last control can't be focused directly. Instead focus
-      // moves to the guard after the iframe and the browser's own Shift+Tab
-      // then continues backwards from there, into the chat.
+      // When the chat is modal, Shift+Tab from Close wraps round to the end
+      // of the chat, rather than leaving it for the page behind. The chat is
+      // a cross-origin iframe, so its last control can't be focused directly.
+      // Instead focus moves to the guard after the iframe and the browser's
+      // own Shift+Tab then continues backwards from there, into the chat.
       this.el.closeButton.addEventListener("keydown", (e) => {
-        if (e.key === "Tab" && e.shiftKey && this.isOpen) {
+        if (e.key === "Tab" && e.shiftKey && this._modal) {
           this._wrappingBackwards = true;
           this.el.focusGuard.focus();
           this._wrappingBackwards = false;
@@ -421,21 +432,21 @@ class Knowbot {
       });
     }
 
-    // Tabbing forwards out of the chat lands on the focus guard after the
-    // iframe, which wraps round to Close.
+    // When the chat is modal, tabbing forwards out of it lands on the focus
+    // guard after the iframe, which wraps round to Close. Otherwise the guard
+    // isn't in the tab order and Tab carries on out of the chat.
     this.el.focusGuard.addEventListener("focus", () => {
-      if (this.isOpen && !this._wrappingBackwards) {
+      if (this._modal && !this._wrappingBackwards) {
         this.el.closeButton.focus();
       }
     });
 
-    // If focus is somewhere outside the open chat (for example after a mouse
-    // click on the page), Tab and Shift+Tab bring it back to Close rather
-    // than moving through the page behind the dialog.
+    // If focus is somewhere outside the modal chat, Tab and Shift+Tab bring
+    // it back to Close rather than moving through the page behind it.
     document.addEventListener("keydown", (e) => {
       if (
         e.key === "Tab" &&
-        this.isOpen &&
+        this._modal &&
         !this.el.container.contains(document.activeElement)
       ) {
         e.preventDefault();
@@ -443,10 +454,21 @@ class Knowbot {
       }
     });
 
-    // Close on Escape key.
+    // Close on Escape, wherever focus is. On wider screens the chat can
+    // cover part of the page, so Escape lets keyboard users uncover a control
+    // they've tabbed to on the page without moving focus (WCAG 2.2 Success
+    // Criterion 2.4.11, Focus Not Obscured). Focus stays where it is, and
+    // the conversation is kept. Escape already handled by the page, e.g. to
+    // close one of its own menus, is left alone.
     document.addEventListener("keydown", (e) => {
-      if (e.key === "Escape" && this.isOpen) this._closeKnowbot();
+      if (e.key === "Escape" && this.isOpen && !e.defaultPrevented) {
+        this._closeKnowbot();
+      }
     });
+
+    // Switch between modal and non-modal if the chat starts or stops filling
+    // the screen while open, e.g. when a phone is rotated or the page zoomed.
+    this._fullScreenQuery.addEventListener("change", () => this._updateModal());
 
     // Keep the chat open from the timeout warning.
     this.el.timeoutButton.addEventListener("click", () => {
@@ -556,8 +578,14 @@ class Knowbot {
   }
 
   _openKnowbot(opener) {
-    // Guard.
-    if (this.isOpen) return;
+    // Already open: move focus into the chat. On wider screens the page stays
+    // usable while the chat is open, so a launcher on the page is a quick way
+    // back to the chat.
+    if (this.isOpen) {
+      if (opener) this._opener = opener;
+      this.el.closeButton.focus();
+      return;
+    }
 
     // Remember what opened Knowbot, so focus can return to it on close.
     // Prefer the element that was clicked or activated, then whatever had
@@ -596,10 +624,10 @@ class Knowbot {
     // Start the open animation.
     this.el.iframeWrapper.classList.add("knowbot-panel-open");
 
-    // Accessibility: expose iframe and mark wrapper as a modal dialog.
+    // Accessibility: expose iframe and mark wrapper as a dialog. Whether
+    // it's modal is set below, by _updateModal.
     this.el.iframe.setAttribute("aria-hidden", "false");
     this.el.iframeWrapper.setAttribute("role", "dialog");
-    this.el.iframeWrapper.setAttribute("aria-modal", "true");
     this.el.iframeWrapper.setAttribute("aria-label", this.options.iframeAriaLabel);
 
     // Show close button.
@@ -611,18 +639,11 @@ class Knowbot {
       this.el.button.style.display = "none";
     }
 
-    // Hide background content from screen readers.
-    this._hideBackgroundFromScreenReaders();
+    // Make the chat modal if it fills the screen.
+    this._updateModal();
 
     // Move focus to the close button.
     this.el.closeButton.focus();
-
-    // Disable background scrolling (Safari-compatible) on mobile viewports.
-    if (this.options.disableBackgroundScrollOnMobile) {
-      if (window.innerWidth <= this._mobileBreakpoint) {
-        this._disableBackgroundScroll();
-      }
-    }
 
     // Start timer.
     this._startOrResetTimer();
@@ -655,7 +676,6 @@ class Knowbot {
     // Accessibility: hide iframe and remove dialog role from wrapper.
     this.el.iframe.setAttribute("aria-hidden", "true");
     this.el.iframeWrapper.removeAttribute("role");
-    this.el.iframeWrapper.removeAttribute("aria-modal");
     this.el.iframeWrapper.removeAttribute("aria-label");
 
     // Hide close button.
@@ -667,11 +687,8 @@ class Knowbot {
       this.el.button.style.display = "block";
     }
 
-    // Restore background content for screen readers.
-    this._restoreBackgroundToScreenReaders();
-
-    // Enable background scrolling if it was disabled.
-    this._enableBackgroundScroll();
+    // If the chat was modal, restore the page behind it and its scrolling.
+    this._updateModal();
 
     // Update active class.
     this._updateActiveClass();
@@ -768,7 +785,7 @@ class Knowbot {
     // and wraps focus back to Close. The iframe is inserted before it.
     const focusGuard = document.createElement("span");
     focusGuard.id = this.id.focusGuard;
-    focusGuard.setAttribute("tabindex", "0");
+    focusGuard.setAttribute("tabindex", "-1");
     iframeWrapper.appendChild(focusGuard);
     container.appendChild(iframeWrapper);
     fragment.appendChild(container);
@@ -934,10 +951,8 @@ class Knowbot {
       if (previous && previous.isConnected && previous !== document.body) {
         previous.focus();
       }
-      if (
-        warning.contains(document.activeElement) ||
-        !this.el.container.contains(document.activeElement)
-      ) {
+      const active = document.activeElement;
+      if (!active || active === document.body || warning.contains(active)) {
         this.el.closeButton.focus();
       }
     }
@@ -951,7 +966,37 @@ class Knowbot {
     }
   }
 
-  _hideBackgroundFromScreenReaders() {
+  _updateModal() {
+    // The open chat is modal when it fills the screen, see _modal.
+    const modal = this.isOpen && this._fullScreenQuery.matches;
+    if (modal === this._modal) return;
+    this._modal = modal;
+
+    if (modal) {
+      this.el.iframeWrapper.setAttribute("aria-modal", "true");
+      // The guard after the iframe joins the tab order, to keep focus in.
+      this.el.focusGuard.setAttribute("tabindex", "0");
+      this._makeBackgroundInert();
+      // Making the page inert drops focus from anything on it.
+      if (!this.el.container.contains(document.activeElement)) {
+        this.el.closeButton.focus();
+      }
+      // Disable background scrolling (Safari-compatible).
+      if (this.options.disableBackgroundScrollOnMobile) {
+        this._disableBackgroundScroll();
+      }
+    } else {
+      this.el.iframeWrapper.removeAttribute("aria-modal");
+      this.el.focusGuard.setAttribute("tabindex", "-1");
+      this._restoreBackground();
+      this._enableBackgroundScroll();
+    }
+  }
+
+  _makeBackgroundInert() {
+    // Hide the page behind the modal chat from screen readers (aria-hidden)
+    // and make it inert, so it can't be focused or clicked. Each element's
+    // own aria-hidden and inert are remembered and put back afterwards.
     this._hiddenElements = [];
     Array.from(document.body.children).forEach((el) => {
       if (
@@ -960,18 +1005,25 @@ class Knowbot {
         el.tagName === "STYLE" ||
         el.tagName === "SCRIPT"
       ) return;
-      const original = el.getAttribute("aria-hidden");
-      this._hiddenElements.push({ el, original });
+      this._hiddenElements.push({
+        el,
+        ariaHidden: el.getAttribute("aria-hidden"),
+        inert: el.hasAttribute("inert"),
+      });
       el.setAttribute("aria-hidden", "true");
+      el.setAttribute("inert", "");
     });
   }
 
-  _restoreBackgroundToScreenReaders() {
-    this._hiddenElements.forEach(({ el, original }) => {
-      if (original === null) {
+  _restoreBackground() {
+    this._hiddenElements.forEach(({ el, ariaHidden, inert }) => {
+      if (ariaHidden === null) {
         el.removeAttribute("aria-hidden");
       } else {
-        el.setAttribute("aria-hidden", original);
+        el.setAttribute("aria-hidden", ariaHidden);
+      }
+      if (!inert) {
+        el.removeAttribute("inert");
       }
     });
     this._hiddenElements = [];
