@@ -466,6 +466,17 @@ class Knowbot {
       }
     });
 
+    // On wider screens, if keyboard focus moves to a control on the page that
+    // the open chat covers, even partly, close the chat so the control can be
+    // seen (WCAG 2.2 Success Criteria 2.4.11 and 2.4.12, Focus Not Obscured).
+    // Focus stays on the control, and the conversation is kept, as with
+    // Escape. Mouse clicks are left alone, as what's clicked is already seen.
+    document.addEventListener("focusin", (e) => {
+      if (this.isOpen && !this._modal && this._isCoveredByChat(e.target)) {
+        this._closeKnowbot();
+      }
+    });
+
     // Switch between modal and non-modal if the chat starts or stops filling
     // the screen while open, e.g. when a phone is rotated or the page zoomed.
     this._fullScreenQuery.addEventListener("change", () => this._updateModal());
@@ -992,6 +1003,26 @@ class Knowbot {
       this._restoreBackground();
       this._enableBackgroundScroll();
     }
+  }
+
+  _isCoveredByChat(target) {
+    if (
+      !(target instanceof Element) ||
+      this.el.container.contains(target) ||
+      !target.matches(":focus-visible")
+    ) {
+      return false;
+    }
+    const panel = this.el.iframeWrapper.getBoundingClientRect();
+    const rect = target.getBoundingClientRect();
+    return (
+      rect.width > 0 &&
+      rect.height > 0 &&
+      rect.left < panel.right &&
+      rect.right > panel.left &&
+      rect.top < panel.bottom &&
+      rect.bottom > panel.top
+    );
   }
 
   _makeBackgroundInert() {
