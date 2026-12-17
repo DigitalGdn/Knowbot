@@ -165,30 +165,60 @@ body.knowbot-active #knowbot-button.knowbot-button-covering {
     display: none !important;
 }
 
-#knowbot-timeout-button {
-    display: inline-block;
+/* On the page, above the floating button, when the chat is closed. */
+#knowbot-timeout.knowbot-timeout-page {
+    position: fixed;
+    left: auto;
+    right: var(--knowbot-button-distance-right);
+    bottom: calc(
+        var(--knowbot-button-distance-bottom) +
+            var(--knowbot-timeout-offset, 0px)
+    );
+    width: 360px;
+    max-width: calc(100vw - 32px);
+    box-sizing: border-box;
+    z-index: 2147483646;
+}
+
+.knowbot-timeout-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
     margin-top: 12px;
+}
+
+/* Keep chat is solid and Close is an outline button, in black and white
+   rather than the floating button's colours, so they're readable on the
+   white warning whatever colours the site sets. They swap on hover. Focus is
+   shown by the outline, without changing colour. */
+#knowbot-timeout-button,
+#knowbot-timeout-close {
+    display: inline-block;
     padding: 0.6em 1.1em;
     font-family: var(--knowbot-button-font-family);
     font-weight: var(--knowbot-button-font-weight);
     line-height: var(--knowbot-button-line-height);
     border-radius: var(--knowbot-button-border-radius);
-    border: var(--knowbot-button-border-width) solid
-        var(--knowbot-button-border-color);
-    background-color: var(--knowbot-button-bg-color);
-    color: var(--knowbot-button-text-color);
+    border: 1px solid #000000;
+    background-color: #000000;
+    color: #ffffff;
     cursor: pointer;
 }
 
-#knowbot-timeout-button:hover,
-#knowbot-timeout-button:focus-visible {
-    background-color: var(--knowbot-button-bg-color-hover);
-    color: var(--knowbot-button-text-color-hover);
-    border-color: var(--knowbot-button-border-color-hover);
+#knowbot-timeout-close,
+#knowbot-timeout-button:hover {
+    background-color: #ffffff;
+    color: #000000;
 }
 
-#knowbot-timeout-button:focus-visible {
-    outline: 2px solid #2f2b36;
+#knowbot-timeout-close:hover {
+    background-color: #000000;
+    color: #ffffff;
+}
+
+#knowbot-timeout-button:focus-visible,
+#knowbot-timeout-close:focus-visible {
+    outline: 2px solid #000000;
     outline-offset: 2px;
 }
 

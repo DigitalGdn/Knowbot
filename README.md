@@ -114,8 +114,9 @@ Please note that only `url` is required. The script will 'just work', only add o
 | `iframeOpacity` | `number` | `1` | iframe opacity between 0.95 and 1 |
 | `iframeResetOnClose` | `boolean` | `false` | Whether to reset the iframe on close |
 | `iframePreconnect` | `boolean` | `true` | Preconnect to the iframe's server on hover/focus/touch of the launch button, or on the page's first scroll/touch, to warm the connection ahead of time. |
-| `timeoutWarningText` | `string` | `'This chat will close in 2 minutes because it hasn't been used for a while. Your conversation, including anything you haven't sent, will be cleared.'` | Timeout warning shown in the chat, e.g. for translation. See [Why does the chat close after an hour?](#why-does-the-chat-close-after-an-hour) |
-| `timeoutButtonText` | `string` | `'Keep chat open'` | Text of the button in the timeout warning that keeps the chat open |
+| `timeoutWarningText` | `string` | `'This chat, including anything you haven't sent, will be cleared in 2 minutes because it hasn't been used for a while.'` | Timeout warning text, e.g. for translation. It's shown whether the chat is open or closed, so should suit both. See [Why does the chat close after an hour?](#why-does-the-chat-close-after-an-hour) |
+| `timeoutButtonText` | `string` | `'Keep chat'` | Text of the button in the timeout warning that keeps the chat for another hour |
+| `timeoutCloseText` | `string` | `'Close'` | Text of the button that closes the timeout warning without keeping the chat |
 | `excludePaths` | `string[]` | `[]` | Disable Knowbot on certain pages |
 
 ## FAQs
@@ -138,7 +139,7 @@ People who use voice control activate buttons by saying the words they see, for 
 
 ### Why does the chat close after an hour?
 
-To reduce load on the Knowbot server, a chat that hasn't been used for an hour is closed and its conversation cleared. If the chat is open, a warning appears two minutes before, with a button to keep the chat open for another hour. This meets WCAG 2.2 Success Criterion 2.2.1, Timing Adjustable. If the chat is closed, the conversation is cleared without a warning.
+To reduce load on the Knowbot server, a chat that hasn't been used for an hour is closed and its conversation cleared. A warning appears two minutes before, with a button to keep the chat for another hour, and one to close the warning. This meets WCAG 2.2 Success Criterion 2.2.1, Timing Adjustable. If the chat is open, the warning appears in it. If the chat is closed, the warning appears on the page above the floating button, and screen readers read it out without moving focus. Escape also closes the warning when the chat is closed.
 
 ### Why should I use the CDN URL to host the CSS and javascript?
 
