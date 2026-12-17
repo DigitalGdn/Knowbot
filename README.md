@@ -86,19 +86,19 @@ Please note that only `url` is required. The script will 'just work', only add o
 | `buttonAriaLabel` | `string` | `''` | Optional accessible name for the button, read by screen readers instead of its visible text. It must include the visible button text, ideally at the start, otherwise it is ignored. See [Why must the button's accessible name include its visible text?](#why-must-the-buttons-accessible-name-include-its-visible-text) |
 | `buttonTextColor` | `string` | `'#ffffff'` | Button text colour |
 | `buttonTextColorHover` | `string` | `'#2f2b36'` | Button text colour on hover |
-| `buttonBgColor` | `string` | `'#2f2b36'` | Button background colour |
+| `buttonBgColor` | `string` | `'#7B62DF'` | Button background colour |
 | `buttonBgColorHover` | `string` | `'#f7f7f7'` | Button background colour on hover |
 | `buttonBorderWidth` | `string` | `'1px'` | Button border width |
-| `buttonBorderColor` | `string` | `'#2f2b36'` | Button border colour |
+| `buttonBorderColor` | `string` | `'#7B62DF'` | Button border colour |
 | `buttonBorderColorHover` | `string` | `'#2f2b36'` | Button border colour on hover |
 | `buttonBorderRadius` | `string` | `'10px'` | Button border radius |
 | `buttonBoxShadow` | `string` | `'none'` | Deprecated and ignored. See [FAQ](#why-doesnt-the-floating-button-have-a-shadow) |
-| `buttonFontFamily` | `string` | `'inherit'` | Button font family, defaults to your page body font |
+| `buttonFontFamily` | `string` | `'sans-serif'` | Button font family, e.g. `'inherit'` to use your page body font |
 | `buttonFontWeight` | `string` | `'bold'` | Button font weight, e.g. 'bold', '600' |
 | `buttonFontSize` | `string` | `'16px'` | Button font size for small/medium screens |
 | `buttonFontSizeLarge` | `string` | `'18px'` | Button font size for large screens |
 | `buttonLineHeight` | `string` | `'1.2'` | Button line height |
-| `buttonPadding` | `string` | `'0.9em 1.3rem 0.8em'` | Button padding |
+| `buttonPadding` | `string` | `'0.875em 1.3rem 0.825em'` | Button padding |
 | `buttonDistanceRight` | `string` | `'16px'` | Button distance from right of screen |
 | `buttonDistanceBottom` | `string` | `'16px'` | Button distance from bottom of screen |
 | `buttonOpacity` | `number` | `1` | iframe opacity between 0.8 and 1 |
