@@ -337,6 +337,14 @@ class Knowbot {
       '[href="#knowbot"], .knowbot',
     );
 
+    // Tell screen readers that custom launchers open the chat dialog, and
+    // whether it's open, as the floating button does.
+    this.el.launchers.forEach((launcher) => {
+      launcher.setAttribute("aria-haspopup", "dialog");
+      launcher.setAttribute("aria-controls", this.id.iframeWrapper);
+    });
+    this._setExpanded(false);
+
     // Matches when the chat fills the screen, and so is modal.
     this._fullScreenQuery = window.matchMedia(
       `(max-width: ${this._mobileBreakpoint}px)`,
@@ -662,11 +670,11 @@ class Knowbot {
     // Show close button.
     this.el.closeButton.style.display = "block";
 
-    // Hide floating button and update its expanded state.
+    // Hide floating button, and update its and the launchers' expanded state.
     if (this.options.button) {
-      this.el.button.setAttribute("aria-expanded", "true");
       this.el.button.style.display = "none";
     }
+    this._setExpanded(true);
 
     // Make the chat modal if it fills the screen.
     this._updateModal();
@@ -710,11 +718,11 @@ class Knowbot {
     // Hide close button.
     this.el.closeButton.style.display = "none";
 
-    // Show floating button and update its expanded state.
+    // Show floating button, and update its and the launchers' expanded state.
     if (this.options.button) {
-      this.el.button.setAttribute("aria-expanded", "false");
       this.el.button.style.display = "block";
     }
+    this._setExpanded(false);
 
     // If the chat was modal, restore the page behind it and its scrolling.
     this._updateModal();
@@ -731,6 +739,17 @@ class Knowbot {
     if (this.options.iframeResetOnClose) {
       this._resetIframe();
     }
+  }
+
+  _setExpanded(expanded) {
+    // Mark the floating button and custom launchers as open or closed.
+    const value = expanded ? "true" : "false";
+    if (this.options.button && this.el.button) {
+      this.el.button.setAttribute("aria-expanded", value);
+    }
+    this.el.launchers.forEach((launcher) => {
+      launcher.setAttribute("aria-expanded", value);
+    });
   }
 
   _restoreFocus() {
