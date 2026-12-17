@@ -741,6 +741,7 @@ class Knowbot {
       btn.setAttribute("tabindex", "0");
       const ariaLabel = this._buttonAriaLabel();
       if (ariaLabel) btn.setAttribute("aria-label", ariaLabel);
+      btn.setAttribute("aria-haspopup", "dialog");
       btn.setAttribute("aria-expanded", "false");
       btn.setAttribute("aria-controls", this.id.iframeWrapper);
       // No shadow, see README.
