@@ -455,26 +455,41 @@ class Knowbot {
     });
 
     // Close on Escape, wherever focus is. On wider screens the chat can
-    // cover part of the page, so Escape lets keyboard users uncover a control
-    // they've tabbed to on the page without moving focus (WCAG 2.2 Success
-    // Criterion 2.4.11, Focus Not Obscured). Focus stays where it is, and
-    // the conversation is kept. Escape already handled by the page, e.g. to
-    // close one of its own menus, is left alone.
+    // cover part of the page, so Escape lets keyboard users uncover an
+    // element they've tabbed to on the page without moving focus (WCAG 2.2
+    // Success Criterion 2.4.11, Focus Not Obscured). Focus stays where it is,
+    // and the conversation is kept. Escape already handled by the page, e.g.
+    // to close one of its own menus, is left alone.
     document.addEventListener("keydown", (e) => {
       if (e.key === "Escape" && this.isOpen && !e.defaultPrevented) {
         this._closeKnowbot();
       }
     });
 
-    // On wider screens, if keyboard focus moves to a control on the page that
-    // the open chat covers, even partly, close the chat so the control can be
+    // On wider screens, if keyboard focus moves to an element on the page that
+    // the open chat covers, even partly, close the chat so the element can be
     // seen (WCAG 2.2 Success Criteria 2.4.11 and 2.4.12, Focus Not Obscured).
-    // Focus stays on the control, and the conversation is kept, as with
+    // Focus stays on the element, and the conversation is kept, as with
     // Escape. Mouse clicks are left alone, as what's clicked is already seen.
     document.addEventListener("focusin", (e) => {
-      if (this.isOpen && !this._modal && this._isCoveredByChat(e.target)) {
+      if (
+        this.isOpen &&
+        !this._modal &&
+        this._isCoveredBy(e.target, this.el.iframeWrapper)
+      ) {
         this._closeKnowbot();
       }
+
+      // Likewise, hide the floating button while keyboard focus is on an
+      // element it covers, even partly, and show it again once focus moves
+      // on.
+      this._updateButtonCovering(e.target);
+    });
+
+    // Show the floating button again when focus leaves the page, e.g. to the
+    // browser's address bar.
+    document.addEventListener("focusout", (e) => {
+      if (!e.relatedTarget) this._updateButtonCovering(null);
     });
 
     // Switch between modal and non-modal if the chat starts or stops filling
@@ -548,6 +563,9 @@ class Knowbot {
 
     this._scrollThrottleTimer = setTimeout(() => {
       this._updateActiveClass();
+      // Scrolling can move the focused element out from under the floating
+      // button, or under it.
+      this._updateButtonCovering(document.activeElement);
       this._scrollThrottleTimer = null;
     }, 16); // ~60fps
   }
@@ -1005,24 +1023,40 @@ class Knowbot {
     }
   }
 
-  _isCoveredByChat(target) {
+  _isCoveredBy(target, cover) {
+    // True if target is an element on the page with keyboard focus that
+    // cover (the chat panel or the floating button) overlaps, even partly.
+    // Mouse focus is ignored, as what's clicked is already seen.
     if (
       !(target instanceof Element) ||
       this.el.container.contains(target) ||
+      cover.contains(target) ||
       !target.matches(":focus-visible")
     ) {
       return false;
     }
-    const panel = this.el.iframeWrapper.getBoundingClientRect();
+    const area = cover.getBoundingClientRect();
     const rect = target.getBoundingClientRect();
     return (
+      area.width > 0 &&
+      area.height > 0 &&
       rect.width > 0 &&
       rect.height > 0 &&
-      rect.left < panel.right &&
-      rect.right > panel.left &&
-      rect.top < panel.bottom &&
-      rect.bottom > panel.top
+      rect.left < area.right &&
+      rect.right > area.left &&
+      rect.top < area.bottom &&
+      rect.bottom > area.top
     );
+  }
+
+  _updateButtonCovering(target) {
+    // Hide the floating button while it covers the focused element (WCAG 2.2
+    // Success Criteria 2.4.11 and 2.4.12, Focus Not Obscured). It's hidden
+    // with visibility, which keeps its size and place, so it can still be
+    // measured to tell when to show it again.
+    if (!this.options.button || !this.el.button) return;
+    const covering = this._isCoveredBy(target, this.el.button);
+    this.el.button.classList.toggle("knowbot-button-covering", covering);
   }
 
   _makeBackgroundInert() {

@@ -92,6 +92,15 @@ body.knowbot-active #knowbot-button:focus-visible {
     opacity: var(--knowbot-button-opacity-hover);
 }
 
+/* Hidden at once, without the fade, while keyboard focus is on an element on
+   the page that the button covers. */
+body.knowbot-active #knowbot-button.knowbot-button-covering {
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transition: none;
+}
+
 #knowbot-close {
     right: 16px;
     top: 16px;
