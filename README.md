@@ -147,4 +147,4 @@ We are using a CDN (Content Delivery Network) called jsDelivr to host the CSS an
 
 ### I have a question, how should I contact you?
 
-Please visit [knowbot.uk](https://www.knowbot.uk]) and use the contact form.
+Please visit [knowbot.uk](https://www.knowbot.uk) and use the contact form.
