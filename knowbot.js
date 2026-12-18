@@ -1,6 +1,6 @@
 /*!
  * Knowbot JavaScript Library
- * Version: 1.5.0
+ * Version: 1.5.1
  * https://www.knowbot.uk
  * Copyright Mike Hudson Foundation
  *
