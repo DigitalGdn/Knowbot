@@ -331,6 +331,7 @@ class Knowbot {
     this.el.closeButton = document.getElementById(this.id.closeButton);
     this.el.focusGuard = document.getElementById(this.id.focusGuard);
     this.el.timeoutWarning = document.getElementById(this.id.timeoutWarning);
+    this.el.timeoutText = document.getElementById(this.id.timeoutText);
     this.el.timeoutButton = document.getElementById(this.id.timeoutButton);
     this.el.timeoutClose = document.getElementById(this.id.timeoutClose);
     this.el.iframe = undefined; // Dynamically set later.
@@ -833,7 +834,7 @@ class Knowbot {
     // panel if it's open, otherwise on the page, see _showTimeoutWarning.
     const warning = document.createElement("div");
     warning.id = this.id.timeoutWarning;
-    warning.setAttribute("role", "alertdialog");
+    warning.setAttribute("role", "dialog");
     warning.setAttribute("aria-labelledby", this.id.timeoutText);
     warning.hidden = true;
     const warningText = document.createElement("div");
@@ -1013,19 +1014,29 @@ class Knowbot {
     if (this.isOpen) {
       // In the chat panel. Move focus to Keep chat, so keyboard and screen
       // reader users are told about the warning and can act on it straight
-      // away.
-      warning.setAttribute("role", "alertdialog");
+      // away. The role is dialog rather than alertdialog, as alertdialog is
+      // meant for modal dialogs and the chat can still be used behind this
+      // one. Orca also reads an alertdialog twice: when it appears, and again
+      // when focus moves into it.
+      warning.setAttribute("role", "dialog");
       warning.hidden = false;
       this.el.timeoutButton.focus();
       return;
     }
 
     // The chat is closed, so the warning is shown on the page, above the
-    // floating button if it's showing. Focus isn't moved from the page:
-    // instead, as an alert, the warning is read out by screen readers when
-    // it's added to the page. It's made visible first, while still in the
-    // hidden chat panel.
-    warning.setAttribute("role", "alert");
+    // floating button if it's showing. Focus isn't moved from the page, so
+    // as not to interrupt someone using it. Instead the text is a live region,
+    // read out by screen readers. Live regions are only announced reliably if
+    // they're on the page before their text is added, so it's added just
+    // after. The buttons aren't part of the live region. It uses aria-live
+    // without role="alert", as some screen readers read it twice with both,
+    // or not at all with only the role (e.g. Orca with Firefox).
+    const text = this.el.timeoutText;
+    warning.setAttribute("role", "group");
+    text.textContent = "";
+    text.setAttribute("aria-live", "assertive");
+    text.setAttribute("aria-atomic", "true");
     warning.classList.add("knowbot-timeout-page");
     const button = this.el.button;
     const buttonShowing =
@@ -1036,6 +1047,9 @@ class Knowbot {
     );
     warning.hidden = false;
     document.body.appendChild(warning);
+    this._warningTextTimer = setTimeout(() => {
+      text.textContent = this.options.timeoutWarningText;
+    }, 100);
   }
 
   _hideTimeoutWarning(restoreFocus = true) {
@@ -1067,7 +1081,11 @@ class Knowbot {
     }
 
     // Hide it, and put it back in the chat panel, ready for next time.
+    clearTimeout(this._warningTextTimer);
     warning.hidden = true;
+    this.el.timeoutText.removeAttribute("aria-live");
+    this.el.timeoutText.removeAttribute("aria-atomic");
+    this.el.timeoutText.textContent = this.options.timeoutWarningText;
     warning.classList.remove("knowbot-timeout-page");
     this.el.iframeWrapper.insertBefore(warning, this.el.closeButton.nextSibling);
   }
