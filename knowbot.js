@@ -603,11 +603,12 @@ class Knowbot {
   }
 
   _interactionEvent() {
-    // Reset timer if Knowbot is open. Passive activity on the page, such as
-    // moving the mouse, doesn't dismiss the timeout warning, so it can't
-    // disappear before it has been read. Only Keep chat, Close or activity in
-    // the chat does that.
-    if (this.isOpen && !this._warningShown) {
+    // Reset timer if Knowbot is open. Once the timeout warning has appeared,
+    // passive activity on the page, such as moving the mouse, no longer does
+    // this. So the warning can't disappear before it has been read, and
+    // closing it doesn't keep the chat. Only Keep chat, activity in the chat
+    // or opening it again does.
+    if (this.isOpen && !this._expiryTimer) {
       this._startOrResetTimer();
     }
   }
@@ -979,6 +980,7 @@ class Knowbot {
   _startOrResetTimer() {
     clearTimeout(this.timer);
     clearTimeout(this._expiryTimer);
+    this._expiryTimer = undefined;
     this._hideTimeoutWarning();
     this.timer = setTimeout(
       () => this._timeoutWarning(),
